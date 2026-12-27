@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日記與書頁</title>
+<meta name="claude:search" content="一個可以寫日記和讀書心得的手帳網頁。可以記錄心情、書名、評分和佳句，用月曆回顧、搜尋、編輯，也能匯出成文字檔。紙本筆記本風格。">
+<style>
+:root{--bg:#f4efe6;--card:#fffdf8;--ink:#33302b;--sub:#7d766a;--line:#e3dac9;--d:#b4553a;--b:#3f6b57;--acc:var(--d)}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1b18;--card:#27241f;--ink:#ece6da;--sub:#a59d8f;--line:#3d382f;--d:#e08a6d;--b:#86bba0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans TC",system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:960px;margin:0 auto;padding:24px 16px 60px}
+h1{font:700 30px/1.3 "Noto Serif TC",serif;margin:0}
+.sub{color:var(--sub);margin:0 0 4px;font-size:14px}
+.tabs{display:flex;gap:6px;margin-top:18px}
+.tabs button{border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;padding:10px 22px;background:transparent}
+.tabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:700}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 14px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.grid{margin-top:18px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px}
+@media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+#form{border-top:4px solid var(--acc)}
+h2{font:700 18px/1.5 "Noto Serif TC",serif;margin:22px 0 0;padding-bottom:4px;border-bottom:2px solid}h2.d{color:var(--d)}h2.b{color:var(--b)}
+.entry h4{margin:14px 0 0;font-size:15px}
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 2px}
+input,textarea,select{width:100%;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea.lined{min-height:160px;resize:vertical;line-height:32px;padding-top:0;background:repeating-linear-gradient(transparent 0 31px,var(--line) 31px 32px);background-attachment:local}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
+.picks{display:flex;gap:6px;flex-wrap:wrap}
+.picks button{font-size:20px;padding:4px 10px}
+.picks button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.primary{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:700}
+.actions{display:flex;gap:8px;margin-top:14px;align-items:center;flex-wrap:wrap}
+#status{font-size:13px;color:var(--sub)}
+[hidden]{display:none!important}
+</style>
+<main>
+<h1>日記與書頁</h1>
+<p class="sub">記下今天，也記下讀過的書。</p>
+<div class="grid">
+<form id="form" class="card">
+<div class="row"><div><label for="date">日期</label><input type="date" id="date" required></div></div>
+<h2 class="d">📔 今天的日記</h2>
+<label>心情</label><div class="picks" id="moods"></div>
+<label for="title">標題</label><input id="title" maxlength="80">
+<label for="body">今天發生了什麼？</label><textarea id="body" class="lined" maxlength="20000"></textarea>
+<h2 class="b">📚 今天讀的書</h2>
+<div class="row"><div><label for="book">書名</label><input id="book" maxlength="80"></div><div><label for="author">作者</label><input id="author" maxlength="80"></div></div>
+<div class="row"><div><label for="pfrom">今天從第幾頁</label><input type="number" id="pfrom" min="1" step="1" inputmode="numeric"></div>
+<div><label for="pto">讀到第幾頁</label><input type="number" id="pto" min="1" step="1" inputmode="numeric"></div></div>
+<p class="meta" id="pcount" aria-live="polite"></p>
+<label>評分</label><div class="picks" id="stars"></div>
+<label for="quote">喜歡的句子</label><textarea id="quote" rows="2" maxlength="1000"></textarea>
+<label for="thoughts">讀後心得</label><textarea id="thoughts" class="lined" maxlength="20000"></textarea>
+<div class="actions">
+<button class="primary" id="save">儲存</button>
+<button type="button" id="cancel" hidden>取消編輯</button>
+<span id="status" role="status">載入中…</span>
+</div>
+</form>
+<style>
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:13px}
+.cal button{padding:2px 0;border-color:transparent;min-height:40px;line-height:1.2}
+.cal button[aria-pressed=true]{border-color:var(--ink)}
+.cal i{display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 1px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.stats{margin:12px 0 0;font-size:14px;color:var(--sub)}
+</style>
+<aside class="card">
+<div class="nav"><button type="button" id="prev" aria-label="上個月">‹</button><strong id="month"></strong><button type="button" id="next" aria-label="下個月">›</button></div>
+<div class="cal" id="cal"></div>
+<p class="stats" id="stats"></p>
+</aside>
+</div>
+<style>
+.tools{display:flex;gap:8px;margin:24px 0 12px;flex-wrap:wrap}
+.tools input{flex:1;min-width:180px;background:var(--card)}
+.entry{margin-bottom:12px;border-left:5px solid var(--line)}
+.entry h3{margin:0;font:700 18px/1.5 "Noto Serif TC",serif}
+.entry p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.entry blockquote{margin:8px 0;padding-left:12px;border-left:2px solid var(--line);color:var(--sub);white-space:pre-wrap}
+.meta{font-size:13px;color:var(--sub)}
+</style>
+<div class="tools">
+<input id="search" type="search" placeholder="搜尋標題、內容、書名、作者" aria-label="搜尋">
+<button type="button" id="all">顯示全部</button>
+<button type="button" id="export" hidden>匯出文字檔</button>
+</div>
+<div id="list"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='journal.entries', DRAFT='journal.draft';
+const MOODS=['😄','🙂','😐','😢','😠','😴'];
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+let entries=[],mood='',rating=0,editing=null,day=null,view=new Date(),db=null,base=null,ready=false;
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function picks(){
+  $('moods').replaceChildren(...MOODS.map(m=>{const b=el('button',m);b.type='button';b.setAttribute('aria-pressed',m===mood);b.onclick=()=>{mood=mood===m?'':m;picks();draft()};return b}));
+  $('stars').replaceChildren(...[1,2,3,4,5].map(n=>{const b=el('button',n<=rating?'★':'☆');b.type='button';b.setAttribute('aria-label',n+' 星');b.onclick=()=>{rating=n;picks();draft()};return b}));
+}
+const fields=['date','title','body','book','author','quote','thoughts','pfrom','pto'];
+// entries saved by the two-tab version
+function norm(o){
+  if(o.type==='book'){const {type,title,body,...rest}=o;return {...rest,mood:'',book:title||'',thoughts:body||''}}
+  if(o.type==='diary'){const {type,...rest}=o;return {...rest,rating:0,author:'',quote:'',pfrom:'',pto:''}}
+  return o;
+}
+const hasDiary=e=>!!(e.mood||e.title||e.body);
+const hasBook=e=>!!(e.book||e.author||e.quote||e.thoughts||e.pfrom||e.pto||Number(e.rating));
+function pages(o){const a=Number(o.pfrom),b=Number(o.pto);return a>0&&b>=a?'第 '+a+'–'+b+' 頁（共 '+(b-a+1)+' 頁）':a>0?'從第 '+a+' 頁開始':b>0?'讀到第 '+b+' 頁':''}
+function count(){const a=Number($('pfrom').value),b=Number($('pto').value);$('pcount').textContent=a&&b?(b>=a?'今天讀了 '+(b-a+1)+' 頁':'結束頁要大於或等於開始頁'):''}
+function read(){const o={mood,rating};fields.forEach(f=>o[f]=$(f).value);return o}
+function fill(o){o=norm(o);mood=o.mood||'';rating=o.rating||0;fields.forEach(f=>$(f).value=o[f]||'');if(!o.date)$('date').value=ymd(new Date());picks();count()}
+function draft(){if(!editing)store.set(DRAFT,read())}
+function reset(){editing=null;$('cancel').hidden=true;$('save').textContent='儲存';fill({});store.set(DRAFT,null)}
+
+function shown(){
+  const q=$('search').value.trim().toLowerCase();
+  return entries.filter(e=>q?[e.title,e.body,e.book,e.author,e.quote,e.thoughts].join(' ').toLowerCase().includes(q):!day||e.date===day)
+    .sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id));
+}
+function render(){
+  const y=view.getFullYear(),m=view.getMonth();
+  $('month').textContent=y+' 年 '+(m+1)+' 月';
+  const cells=[...'日一二三四五六'].map(d=>el('span',d,'meta'));
+  for(let i=0;i<new Date(y,m,1).getDay();i++)cells.push(el('span'));
+  for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+    const k=y+'-'+pad(m+1)+'-'+pad(d),b=el('button',d);b.type='button';b.append(el('br'));
+    [[hasDiary,'var(--d)'],[hasBook,'var(--b)']].forEach(([has,color])=>{if(entries.some(e=>e.date===k&&has(e))){const i=el('i');i.style.background=color;b.append(i)}});
+    b.setAttribute('aria-pressed',day===k);
+    b.onclick=()=>{day=day===k?null:k;if(day&&!editing)$('date').value=k;render()};
+    cells.push(b);
+  }
+  $('cal').replaceChildren(...cells);
+  $('stats').textContent='累積 '+entries.filter(hasDiary).length+' 天日記紀錄、'+entries.filter(hasBook).length+' 次閱讀紀錄';
+  const list=shown();
+  $('list').replaceChildren(...list.map(card));
+  if(!list.length)$('list').append(el('p',ready?'這裡還沒有紀錄，寫下第一篇吧。':'載入中…','sub'));
+}
+function card(e){
+  const c=el('article',null,'card entry');
+  c.append(el('div',e.date,'meta'));
+  if(hasDiary(e)){
+    c.append(el('h3','📔 '+(e.mood?e.mood+' ':'')+(e.title||'日記')));
+    if(e.body)c.append(el('p',e.body));
+  }
+  if(hasBook(e)){
+    c.append(el('h3','📚 '+(e.book?'《'+e.book+'》':'閱讀紀錄')+(e.author?'　'+e.author:'')));
+    const info=[pages(e),'★'.repeat(Number(e.rating)||0)].filter(Boolean).join('　');
+    if(info)c.append(el('div',info,'meta'));
+    if(e.quote)c.append(el('blockquote',e.quote));
+    if(e.thoughts)c.append(el('p',e.thoughts));
+  }
+  const a=el('div',null,'actions'),ed=el('button','編輯'),del=el('button','刪除');
+  ed.onclick=()=>{editing=e.id;fill(e);$('cancel').hidden=false;$('save').textContent='儲存修改';$('form').scrollIntoView({behavior:'smooth'})};
+  del.onclick=async()=>{if(del.dataset.sure){try{await remove(e.id);if(editing===e.id)reset();say('已刪除')}catch(x){say('刪除失敗，請再試一次')}}else{del.dataset.sure=1;del.textContent='再按一次確定刪除'}};
+  del.onblur=()=>{delete del.dataset.sure;del.textContent='刪除'};
+  a.append(ed,del);c.append(a);return c;
+}
+function exportText(){
+  const text=[...entries].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,
+        hasDiary(e)?['【日記】'+e.mood+' '+e.title,e.body].filter(Boolean).join('\n'):'',
+        hasBook(e)?['【讀書】'+(e.book?'《'+e.book+'》':'')+e.author+' '+'★'.repeat(Number(e.rating)||0),pages(e),e.quote?'「'+e.quote+'」':'',e.thoughts].filter(Boolean).join('\n'):''
+      ].filter(Boolean).join('\n')).join('\n\n———\n\n');
+  return text||'目前沒有紀錄';
+}
+function say(t){$('status').textContent=t}
+async function put(e){
+  if(db){const {id,...d}=e;await db.doc(base+'/'+id).set(d)}
+  const next=entries.filter(x=>x.id!==e.id).concat(e);
+  if(!db&&!store.set(KEY,next))throw new Error('store');
+  entries=next;render();
+}
+async function remove(id){
+  if(db)await db.doc(base+'/'+id).delete();
+  const next=entries.filter(x=>x.id!==id);
+  if(!db&&!store.set(KEY,next))throw new Error('store');
+  entries=next;render();
+}
+$('form').onsubmit=async ev=>{
+  ev.preventDefault();
+  if(!ready){say('還在載入，請稍等一下');return}
+  if($('pfrom').value&&$('pto').value&&Number($('pto').value)<Number($('pfrom').value)){say('結束頁要大於或等於開始頁');return}
+  if(!hasDiary(read())&&!hasBook(read())){say('先寫一點內容再儲存');return}
+  const e={...read(),id:editing||Date.now().toString(36)};
+  $('save').disabled=true;say('儲存中…');
+  try{await put(e);reset();say(db?'已儲存':'已儲存在這個瀏覽器')}catch(x){say('儲存失敗，文字還在，請再試一次')}
+  $('save').disabled=false;
+};
+$('form').oninput=()=>{count();draft()};
+$('cancel').onclick=reset;
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
+$('search').oninput=render;
+$('all').onclick=()=>{day=null;$('search').value='';render()};
+
+fill(store.get(DRAFT)||{});render();
+(async()=>{
+  const local=()=>{db=null;entries=(store.get(KEY)||[]).map(norm);ready=true;say('紀錄只存在這個瀏覽器');render()};
+  if(!window.claude){local();$('export').hidden=false;$('export').onclick=()=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportText()],{type:'text/plain;charset=utf-8'}));a.download='日記與讀書心得.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};return}
+  try{
+    const [d,u,dl]=await Promise.all([claude.use('db'),claude.use('user'),claude.use('downloads')]);
+    if(dl){$('export').hidden=false;$('export').onclick=async()=>{
+      try{await dl.save({filename:'日記與讀書心得.txt',data:exportText()})}catch(x){say('沒有匯出')}
+    }}
+    const uid=u&&await u.id();
+    if(!d||!uid){local();return}
+    db=d;base='data/users/'+uid;
+    db.collection(base).onSnapshot(s=>{entries=s.docs.map(x=>norm({...x.data(),id:x.id}));if(!ready){ready=true;say('會自動同步到你的帳號')}render()},()=>say('讀取失敗，請重新整理'));
+  }catch(x){local()}
+})();
+</script>
+</body>
+</html>
